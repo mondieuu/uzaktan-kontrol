@@ -1,0 +1,12 @@
+# Derleme ciktilari
+/target/
+/android/build/
+*.exe
+
+# Kisisel veriler: parola ozeti, oturumlar, TLS anahtari. ASLA depoya girmez.
+/veri/
+
+# Imza anahtarlari
+*.p12
+*.jks
+*.keystore

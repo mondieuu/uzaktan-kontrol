@@ -1,0 +1,73 @@
+name: Surum
+
+# "v1.2.3" gibi bir etiket gonderildiginde Windows exe'sini ve Android APK'sini
+# derler, ikisini bir GitHub surumu olarak yayinlar. Uygulamalar acilista bu
+# surume bakip kendilerini gunceller.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Surum numarasini dogrula
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          CARGO="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          echo "etiket=$TAG cargo=$CARGO"
+          [ "$TAG" = "$CARGO" ] || { echo "::error::Etiket ($TAG) ile Cargo.toml surumu ($CARGO) ayni degil"; exit 1; }
+      - name: Derle
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: target/release/uzaktan-kontrol.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: APK derle ve imzala
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/imza.p12"
+          export KEYSTORE="$RUNNER_TEMP/imza.p12"
+          bash android/build.sh "${GITHUB_REF_NAME#v}"
+          rm -f "$RUNNER_TEMP/imza.p12"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: android/build/uzaktan-kontrol.apk
+          if-no-files-found: error
+
+  yayinla:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Ozetleri hesapla ve surumu yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          ls -l
+          sha256sum uzaktan-kontrol.exe uzaktan-kontrol.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" uzaktan-kontrol.exe uzaktan-kontrol.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --latest

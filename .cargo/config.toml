@@ -1,0 +1,4 @@
+[build]
+# AVX2 destekli islemciler (2013 sonrasi Intel, tum AMD Ryzen) icin derle.
+# "native" kullanilmaz: surumler GitHub'da derlenip baska makinede calisir.
+rustflags = ["-C", "target-cpu=x86-64-v3"]

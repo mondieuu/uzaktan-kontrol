@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0e1116">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<title>Uzaktan Kontrol</title>
+<style>
+:root{--bg:#0e1116;--panel:#171b22;--line:#262c36;--fg:#e6e9ee;--dim:#8b94a3;--acc:#4c9aff;--red:#ff5d5d;--ok:#3ecf8e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+body{height:var(--h,100dvh)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px;cursor:pointer;white-space:nowrap}
+button:active{background:#222936}
+button.on{background:var(--acc);border-color:var(--acc);color:#06121f;font-weight:600}
+button.danger{border-color:#5a2a2a;color:var(--red)}
+input[type=text],input[type=password],select,textarea{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;font-size:16px}
+[hidden]{display:none!important}
+
+#login{height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+#login form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;text-align:center}
+#login img{width:84px;height:84px;margin:0 auto 4px}
+#login h1{font-size:20px;margin:0 0 8px}
+#loginErr{color:var(--red);min-height:20px;font-size:14px}
+
+#app{height:100%;display:flex;flex-direction:column}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+#tabs{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);padding:10px 4px;font-size:13px;min-height:48px}
+#tabs button.on{color:var(--acc);font-weight:600;background:none}
+
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{position:absolute;left:0;top:0;image-rendering:auto}
+#cursor{position:absolute;left:0;top:0;width:20px;height:20px;pointer-events:none;will-change:transform}
+#stageMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--dim);pointer-events:none}
+#stat{position:absolute;right:6px;top:6px;font-size:11px;color:#9fb0c5;background:#000a;border-radius:6px;padding:2px 6px;pointer-events:none}
+#dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:5px}
+#dot.ok{background:var(--ok)}
+.row{display:flex;gap:6px;padding:6px;overflow-x:auto;scrollbar-width:none;background:var(--panel);border-top:1px solid var(--line)}
+.row::-webkit-scrollbar{display:none}
+.row button{flex:0 0 auto;padding:8px 11px;min-width:44px}
+body.game #tools,body.game #keys,body.game #combos,body.game #tabs,body.game #cursor{display:none!important}
+#bExit{position:absolute;left:6px;top:6px;min-height:34px;padding:4px 10px;background:#000a;border-color:#fff3;z-index:3}
+.note{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.35}
+#kb{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px}
+
+#termOut{flex:1;min-height:0;overflow:auto;margin:0;padding:10px;font:13px/1.35 Consolas,"Cascadia Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+#termOut .p{color:var(--acc)}
+#termOut .e{color:var(--red)}
+#termForm{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);background:var(--panel)}
+#termIn{font-family:Consolas,"Cascadia Mono",Menlo,monospace}
+
+#fsBar{display:flex;gap:6px;padding:8px;background:var(--panel);border-bottom:1px solid var(--line);align-items:center}
+#fsPath{flex:1;min-width:0;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+#fsList{flex:1;min-height:0;overflow:auto}
+.fi{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
+.fi .ic{width:22px;text-align:center;flex:0 0 auto}
+.fi .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi .mt{font-size:12px;color:var(--dim)}
+.fi a,.fi button{flex:0 0 auto;min-height:34px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);text-decoration:none;font-size:13px}
+
+#v-more{overflow:auto;padding:12px;gap:14px;display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:13px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#222a36;border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <form id="loginForm" autocomplete="off">
+    <img src="/icon.svg" alt="">
+    <h1>Uzaktan Kontrol</h1>
+    <input id="pw" type="password" placeholder="Parola" autocomplete="current-password" required>
+    <button class="on" type="submit">Giriş yap</button>
+    <div id="loginErr"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <main>
+    <section id="v-screen" class="view">
+      <div id="stage">
+        <canvas id="cv" width="16" height="9"></canvas>
+        <svg id="cursor" viewBox="0 0 20 20" hidden><path d="M1 1l6.2 16 2.3-6.6L16 8.2z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <div id="stageMsg">Bağlanıyor…</div>
+        <div id="stat"><span id="dot"></span><span id="fps">–</span></div>
+        <button id="bExit" hidden>☰ Çık</button>
+      </div>
+      <div class="row" id="tools">
+        <button id="bGame">🎮 Oyun modu</button>
+        <button id="bAudio">🔈 Ses</button>
+        <button id="bMode"></button>
+        <button id="bZoom">1×</button>
+        <button id="bKb">⌨ Klavye</button>
+        <button data-click="0">Sol tık</button>
+        <button data-click="1">Sağ tık</button>
+        <button data-click="0" data-n="2">Çift tık</button>
+        <button id="bCombo">Kısayollar</button>
+      </div>
+      <div class="row" id="combos" hidden>
+        <button data-k="tab" data-m="alt">Alt+Tab</button>
+        <button data-k="d" data-m="win">Masaüstü</button>
+        <button data-k="win">Başlat</button>
+        <button data-k="e" data-m="win">Gezgin</button>
+        <button data-k="esc" data-m="ctrl,shift">Görev Yön.</button>
+        <button data-k="f4" data-m="alt">Alt+F4</button>
+        <button data-k="c" data-m="ctrl">Kopyala</button>
+        <button data-k="v" data-m="ctrl">Yapıştır</button>
+        <button data-k="x" data-m="ctrl">Kes</button>
+        <button data-k="z" data-m="ctrl">Geri al</button>
+        <button data-k="a" data-m="ctrl">Tümünü seç</button>
+        <button data-k="s" data-m="ctrl">Kaydet</button>
+        <button data-k="tab" data-m="win">Görevler</button>
+        <button data-k="f11">F11</button>
+        <button data-k="f5">F5</button>
+        <button data-k="printscreen">PrtSc</button>
+      </div>
+      <div class="row" id="keys">
+        <button data-k="esc">Esc</button>
+        <button data-k="tab">Tab</button>
+        <button data-mod="ctrl">Ctrl</button>
+        <button data-mod="alt">Alt</button>
+        <button data-mod="shift">Shift</button>
+        <button data-mod="win">Win</button>
+        <button data-k="left">←</button>
+        <button data-k="down">↓</button>
+        <button data-k="up">↑</button>
+        <button data-k="right">→</button>
+        <button data-k="enter">Enter</button>
+        <button data-k="backspace">⌫</button>
+        <button data-k="delete">Del</button>
+        <button data-k="home">Home</button>
+        <button data-k="end">End</button>
+        <button data-k="pgup">PgUp</button>
+        <button data-k="pgdn">PgDn</button>
+      </div>
+    </section>
+
+    <section id="v-term" class="view" hidden>
+      <pre id="termOut"></pre>
+      <form id="termForm">
+        <input id="termIn" type="text" placeholder="PowerShell komutu" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <button class="on" type="submit">Çalıştır</button>
+      </form>
+    </section>
+
+    <section id="v-files" class="view" hidden>
+      <div id="fsBar">
+        <button id="fsUp">↑</button>
+        <div id="fsPath"></div>
+        <button id="fsNew">+ Klasör</button>
+        <button id="fsUpBtn" class="on">Yükle</button>
+        <input id="fsFile" type="file" multiple hidden>
+      </div>
+      <div id="fsList"></div>
+    </section>
+
+    <section id="v-more" class="view" hidden>
+      <div class="card">
+        <h3>Bilgisayar</h3>
+        <div id="info" style="font-size:14px"></div>
+        <div id="info2" class="note"></div>
+      </div>
+      <div class="card">
+        <h3>Ekran</h3>
+        <label>Monitör</label>
+        <select id="selMon"></select>
+        <label>Akış türü</label>
+        <select id="selCodec">
+          <option value="auto">Otomatik (mümkünse oyun akışı)</option>
+          <option value="jpeg">Uyumlu (JPEG, her tarayıcıda)</option>
+        </select>
+        <label>Kare hızı (oyun akışı)</label>
+        <select id="selFps">
+          <option value="30">30</option><option value="60">60</option><option value="90">90</option>
+          <option value="120">120</option><option value="144">144</option>
+        </select>
+        <label>Çözünürlük (oyun akışı)</label>
+        <select id="selRes">
+          <option value="720">720p</option><option value="1080">1080p</option>
+          <option value="1440">1440p</option><option value="4320">Monitörün kendi çözünürlüğü</option>
+        </select>
+        <label>Bit hızı (oyun akışı)</label>
+        <select id="selKbps">
+          <option value="8000">8 Mbit (mobil veri)</option><option value="15000">15 Mbit</option>
+          <option value="25000">25 Mbit</option><option value="40000">40 Mbit</option>
+          <option value="60000">60 Mbit (aynı ağda en iyi görüntü)</option>
+        </select>
+        <label>Oyun modunda fare hassasiyeti</label>
+        <select id="selSens">
+          <option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1×</option>
+          <option value="1.5">1,5×</option><option value="2">2×</option><option value="3">3×</option>
+        </select>
+        <div id="codecNote" class="note"></div>
+        <label>Görüntü kalitesi (uyumlu mod)</label>
+        <select id="selQ">
+          <option value="45,1280">Düşük (yavaş bağlantı)</option>
+          <option value="60,1600">Orta</option>
+          <option value="78,1920">Yüksek</option>
+          <option value="88,3840">Tam çözünürlük</option>
+        </select>
+      </div>
+      <div class="card">
+        <h3>Ses ve medya</h3>
+        <div class="grid">
+          <button data-k="voldown">Ses −</button><button data-k="volup">Ses +</button>
+          <button data-k="mute">Sessiz</button><button data-k="playpause">Oynat / Duraklat</button>
+          <button data-k="prev">Önceki</button><button data-k="next">Sonraki</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Pano</h3>
+        <textarea id="clip" rows="3" placeholder="Metin"></textarea>
+        <div class="grid" style="margin-top:8px">
+          <button id="clipGet">PC'den al</button><button id="clipSet">PC'ye gönder</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Güç</h3>
+        <div class="grid">
+          <button data-power="lock">Kilitle</button><button data-power="sleep">Uyut</button>
+          <button class="danger" data-power="restart">Yeniden başlat</button><button class="danger" data-power="shutdown">Kapat</button>
+          <button data-power="logoff">Oturumu kapat (Windows)</button><button data-power="cancel">Kapatmayı iptal et</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Bu cihaz</h3>
+        <div class="grid">
+          <button id="bLogout">Çıkış yap</button><button id="bLogoutAll" class="danger">Tüm cihazlardan çık</button>
+        </div>
+        <button id="bServer" hidden style="width:100%;margin-top:8px">Sunucu adresini değiştir</button>
+        <div id="appInfo" class="note"></div>
+      </div>
+    </section>
+  </main>
+  <nav id="tabs">
+    <button data-view="screen" class="on">Ekran</button>
+    <button data-view="term">Terminal</button>
+    <button data-view="files">Dosyalar</button>
+    <button data-view="more">Diğer</button>
+  </nav>
+</div>
+
+<input id="kb" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter" aria-hidden="true" tabindex="-1">
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const stage = $('#stage'), cv = $('#cv'), ctx = cv.getContext('2d', {alpha: false, desynchronized: true});
+const cursorEl = $('#cursor'), kb = $('#kb');
+
+let ws = null, wsOpen = false, logged = false, view = 'screen';
+let mode = localStorage.getItem('uk_mod') || 'pad', zoom = 1;
+let monSize = {w: 1920, h: 1080}, disp = {left: 0, top: 0, dw: 1, dh: 1};
+let haveFrame = false, frames = 0;
+const cur = {x: .5, y: .5, vis: false};
+const mods = new Set();
+let h264ok = false, streamCodec = 'jpeg', game = false, bytesIn = 0;
+
+// ── yardimcilar ──
+let toastT = 0;
+function toast(t, ms = 2400) {
+  const e = $('#toast'); e.textContent = t; e.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms);
+}
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error('Oturum kapandı'); }
+  if (!r.ok) throw new Error(j.error || ('Hata ' + r.status));
+  return j;
+}
+function fitHeight() {
+  if (window.visualViewport) document.documentElement.style.setProperty('--h', visualViewport.height + 'px');
+  layout();
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', fitHeight);
+window.addEventListener('resize', fitHeight);
+
+// ── giris ──
+function showLogin() {
+  logged = false; $('#app').hidden = true; $('#login').hidden = false;
+  if (ws) { try { ws.close(); } catch (e) {} }
+}
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#loginErr').textContent = '';
+  try {
+    await api('/api/login', {password: $('#pw').value});
+    $('#pw').value = '';
+    startApp();
+  } catch (err) { $('#loginErr').textContent = err.message; }
+});
+async function detectH264() {
+  // WebCodecs yalnizca guvenli baglamda (HTTPS ya da localhost) vardir.
+  try {
+    if (!('VideoDecoder' in window)) return false;
+    const r = await VideoDecoder.isConfigSupported({codec: 'avc1.640033', optimizeForLatency: true});
+    return !!r.supported;
+  } catch (e) { return false; }
+}
+async function startApp() {
+  logged = true; $('#login').hidden = true; $('#app').hidden = false;
+  fitHeight();
+  h264ok = await detectH264();
+  $('#codecNote').textContent = h264ok
+    ? 'Oyun akışı kullanılabilir: donanım H.264, düşük gecikme.'
+    : (window.isSecureContext
+        ? 'Bu tarayıcı donanım video çözücüsünü desteklemiyor; uyumlu mod kullanılıyor.'
+        : 'Oyun akışı için sayfayı HTTPS adresinden açın (http adresinde tarayıcı video çözücüsüne izin vermez). Şu an uyumlu mod kullanılıyor.');
+  connect(); loadInfo();
+}
+
+// ── websocket ──
+function send(o) { if (wsOpen) ws.send(JSON.stringify(o)); }
+function connect() {
+  if (ws) return;
+  const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  s.binaryType = 'arraybuffer'; ws = s;
+  s.onopen = () => {
+    wsOpen = true; $('#dot').classList.add('ok');
+    resetDecoder(); sendCfg(); syncStream();
+    if (audioOn) send({t: 'audio', on: true});
+  };
+  s.onmessage = onMsg;
+  s.onclose = () => {
+    if (ws !== s) return;
+    ws = null; wsOpen = false; $('#dot').classList.remove('ok');
+    if (logged) setTimeout(reconnect, 1500);
+  };
+}
+async function reconnect() {
+  if (!logged || ws) return;
+  try { const j = await (await fetch('/api/session')).json(); if (!j.ok) return showLogin(); } catch (e) {}
+  connect();
+}
+setInterval(() => send({t: 'ping'}), 25000);
+function syncStream() { send({t: 'stream', on: logged && view === 'screen' && !document.hidden}); }
+document.addEventListener('visibilitychange', () => { syncStream(); if (!document.hidden && logged && !ws) reconnect(); });
+
+function wantCodec() { return $('#selCodec').value !== 'jpeg' && h264ok ? 'h264' : 'jpeg'; }
+function sendCfg() {
+  const [q, maxw] = $('#selQ').value.split(',').map(Number);
+  send({t: 'cfg', q, maxw, codec: wantCodec(), fps: +$('#selFps').value, kbps: +$('#selKbps').value, maxh: +$('#selRes').value});
+}
+
+// ── H.264 cozucu (WebCodecs, donanim) ──
+let dec = null, rx = 0, vts = 0, pendFrame = null, rafQ = false, lastKf = 0;
+function resetDecoder() {
+  if (dec) { try { dec.close(); } catch (e) {} }
+  dec = null;
+  if (pendFrame) { pendFrame.close(); pendFrame = null; }
+}
+function askKey() {
+  const now = performance.now();
+  if (now - lastKf > 400) { lastKf = now; send({t: 'kf'}); }
+}
+// Sunucu, cozulmeyi bekleyen kare sayisina gore hizini ayarlar.
+function ackVideo() { send({t: 'va', n: rx - (dec ? dec.decodeQueueSize : 0)}); }
+function codecFromSps(u) {
+  for (let i = 0; i + 7 < u.length && i < 512; i++) {
+    if (u[i] === 0 && u[i + 1] === 0 && u[i + 2] === 1 && (u[i + 3] & 31) === 7)
+      return 'avc1.' + [u[i + 4], u[i + 5], u[i + 6]].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return 'avc1.640033';
+}
+function onVideo(u) {
+  rx++; bytesIn += u.length;
+  const key = u[1] === 1, data = u.subarray(2);
+  if (!dec) {
+    if (!key) { ackVideo(); askKey(); return; }
+    try {
+      dec = new VideoDecoder({output: onFrame, error: () => { resetDecoder(); ackVideo(); askKey(); }});
+      dec.configure({codec: codecFromSps(data), optimizeForLatency: true});
+    } catch (e) { resetDecoder(); ackVideo(); return; }
+  }
+  try {
+    dec.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: (vts++) * 1000, data}));
+  } catch (e) { resetDecoder(); askKey(); }
+  ackVideo();
+}
+function onFrame(f) {
+  ackVideo();
+  if (pendFrame) pendFrame.close();
+  pendFrame = f;
+  if (!rafQ) { rafQ = true; requestAnimationFrame(drawFrame); }
+}
+function drawFrame() {
+  rafQ = false;
+  const f = pendFrame; pendFrame = null;
+  if (!f) return;
+  const w = f.displayWidth, h = f.displayHeight;
+  const resized = cv.width !== w || cv.height !== h;
+  if (resized) { cv.width = w; cv.height = h; }
+  ctx.drawImage(f, 0, 0); f.close();
+  frames++;
+  if (resized || !haveFrame) { haveFrame = true; stageMsg(''); layout(); }
+}
+
+// ── ses (16 bit stereo PCM, kucuk bir titreme tamponuyla) ──
+let actx = null, audioOn = false, aNext = 0, aRate = 48000;
+function onAudio(u) {
+  if (!actx || !audioOn) return;
+  const n = (u.length - 1) >> 2;
+  if (!n) return;
+  const now = actx.currentTime;
+  if (aNext < now + 0.01) aNext = now + 0.06;      // tampon bosaldi: yeniden doldur
+  if (aNext > now + 0.35) return;                  // cok biriktiyse yetis
+  const dv = new DataView(u.buffer, u.byteOffset + 1, n * 4);
+  const buf = actx.createBuffer(2, n, aRate), L = buf.getChannelData(0), R = buf.getChannelData(1);
+  for (let i = 0; i < n; i++) { L[i] = dv.getInt16(i * 4, true) / 32768; R[i] = dv.getInt16(i * 4 + 2, true) / 32768; }
+  const src = actx.createBufferSource();
+  src.buffer = buf; src.connect(actx.destination); src.start(aNext);
+  aNext += n / aRate;
+}
+function setAudio(on) {
+  audioOn = on;
+  if (on) {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+    actx.resume(); aNext = 0;
+  }
+  send({t: 'audio', on});
+  $('#bAudio').classList.toggle('on', on);
+  $('#bAudio').textContent = on ? '🔊 Ses açık' : '🔈 Ses';
+}
+function onMsg(ev) {
+  if (typeof ev.data === 'string') {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'meta') {
+      monSize = {w: m.w, h: m.h}; fillMons(m.mons, m.mon); stageMsg('');
+      streamCodec = m.codec || 'jpeg';
+      if (streamCodec === 'h264') { resetDecoder(); rx = 0; vts = 0; }
+      $('#info2').textContent = streamCodec === 'h264'
+        ? 'Oyun akışı: ' + m.vw + '×' + m.vh + ' @ ' + m.fps + ' kare/sn, ' + (m.kbps / 1000) + ' Mbit (' + (m.enc || 'donanım') + ')'
+        : 'Uyumlu mod (JPEG)';
+    }
+    else if (m.t === 'audio') aRate = m.rate || 48000;
+    else if (m.t === 'fallback') { h264ok = false; toast('Oyun akışı başlatılamadı, uyumlu moda geçildi: ' + m.msg, 6000); }
+    else if (m.t === 'err') stageMsg(m.msg + '\n(Kilit ekranı veya yönetici onayı penceresi açık olabilir.)');
+    return;
+  }
+  const u = new Uint8Array(ev.data);
+  if (u[0] === 4) return onVideo(u);
+  if (u[0] === 3) return onAudio(u);
+  if (u[0] === 2) {
+    cur.x = (u[1] | u[2] << 8) / 65535; cur.y = (u[3] | u[4] << 8) / 65535; cur.vis = !!u[5];
+    layout();
+  } else if (u[0] === 1) {
+    bytesIn += u.length;
+    createImageBitmap(new Blob([u.subarray(1)], {type: 'image/jpeg'})).then(bmp => {
+      if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; }
+      ctx.drawImage(bmp, 0, 0); bmp.close();
+      if (!haveFrame) { haveFrame = true; stageMsg(''); }
+      frames++; layout();
+    }).catch(() => {}).finally(() => send({t: 'ack'}));
+  }
+}
+function stageMsg(t) { $('#stageMsg').textContent = t; }
+setInterval(() => {
+  $('#fps').textContent = frames + ' kare/sn · ' + (bytesIn * 8 / 1e6).toFixed(1) + ' Mbit';
+  frames = 0; bytesIn = 0;
+}, 1000);
+
+// ── yerlesim: goruntuyu sigdir, yakinlastirmada imleci ortala ──
+function layout() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  const s = Math.min(W / cv.width, H / cv.height) * (game ? 1 : zoom);
+  const dw = cv.width * s, dh = cv.height * s;
+  const left = dw <= W ? (W - dw) / 2 : Math.min(0, Math.max(W - dw, W / 2 - cur.x * dw));
+  const top = dh <= H ? (H - dh) / 2 : Math.min(0, Math.max(H - dh, H / 2 - cur.y * dh));
+  disp = {left, top, dw, dh};
+  cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
+  cv.style.transform = `translate(${left}px,${top}px)`;
+  cursorEl.hidden = !(haveFrame && cur.vis);
+  cursorEl.style.transform = `translate(${left + cur.x * dw - 1}px,${top + cur.y * dh - 1}px)`;
+}
+function normAt(cx, cy) {
+  const r = stage.getBoundingClientRect();
+  return {x: clamp01((cx - r.left - disp.left) / disp.dw), y: clamp01((cy - r.top - disp.top) / disp.dh)};
+}
+
+// ── fare: dokunma hareketleri ──
+const T = {sx: 0, sy: 0, lx: 0, ly: 0, t0: 0, moved: false, long: false, lp: 0, two: false, twoMoved: false,
+  tw: 0, ax: 0, ay: 0, sacc: 0, sxacc: 0, drag: false, dragArmed: false, lastTap: 0, ltx: 0, lty: 0};
+const rel = {x: 0, y: 0, q: false};
+let pendAbs = null, absQ = false;
+function queueRel(dx, dy) {
+  rel.x += dx; rel.y += dy;
+  if (rel.q) return;
+  rel.q = true;
+  requestAnimationFrame(() => {
+    rel.q = false;
+    const dx = Math.trunc(rel.x), dy = Math.trunc(rel.y);
+    rel.x -= dx; rel.y -= dy;
+    if (dx || dy) send({t: game ? 'raw' : 'rel', dx, dy});
+  });
+}
+function flushAbs() { if (pendAbs) { send({t: 'abs', x: pendAbs.x, y: pendAbs.y}); pendAbs = null; } }
+function queueAbs(p) {
+  pendAbs = p;
+  if (absQ) return;
+  absQ = true;
+  requestAnimationFrame(() => { absQ = false; flushAbs(); });
+}
+function absNow(cx, cy) { pendAbs = null; const p = normAt(cx, cy); send({t: 'abs', x: p.x, y: p.y}); }
+
+stage.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const ts = e.touches, now = performance.now();
+  if (ts.length === 1) {
+    const t = ts[0];
+    Object.assign(T, {sx: t.clientX, sy: t.clientY, lx: t.clientX, ly: t.clientY, t0: now, moved: false, long: false, two: false, twoMoved: false, drag: false});
+    T.dragArmed = (mode === 'pad' || game) && now - T.lastTap < 320 && Math.hypot(t.clientX - T.ltx, t.clientY - T.lty) < 40;
+    clearTimeout(T.lp);
+    T.lp = setTimeout(() => {
+      if (T.moved || T.two) return;
+      T.long = true;
+      if (mode === 'touch' && !game) absNow(T.sx, T.sy);
+      send({t: 'click', b: 1, n: 1});
+      if (navigator.vibrate) navigator.vibrate(25);
+    }, 550);
+  } else if (ts.length === 2) {
+    clearTimeout(T.lp);
+    if (T.drag) { flushAbs(); send({t: 'up', b: 0}); T.drag = false; }
+    T.two = true; T.twoMoved = false; T.tw = 0; T.sacc = 0; T.sxacc = 0;
+    T.ax = (ts[0].clientX + ts[1].clientX) / 2; T.ay = (ts[0].clientY + ts[1].clientY) / 2;
+  }
+}, {passive: false});
+
+stage.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const ts = e.touches;
+  if (T.two) {
+    if (ts.length < 2) return;
+    const ax = (ts[0].clientX + ts[1].clientX) / 2, ay = (ts[0].clientY + ts[1].clientY) / 2;
+    const dx = ax - T.ax, dy = ay - T.ay; T.ax = ax; T.ay = ay;
+    T.tw += Math.abs(dx) + Math.abs(dy);
+    if (T.tw > 8) T.twoMoved = true;
+    if (T.twoMoved) {
+      T.sacc += dy * 4; T.sxacc -= dx * 4;
+      const sy = Math.trunc(T.sacc), sx = Math.abs(T.sxacc) > Math.abs(T.sacc) * 1.5 ? Math.trunc(T.sxacc) : 0;
+      if (Math.abs(sy) >= 12 || Math.abs(sx) >= 12) { send({t: 'scroll', dx: sx, dy: sy}); T.sacc -= sy; T.sxacc = sx ? T.sxacc - sx : 0; }
+    }
+    return;
+  }
+  const t = ts[0];
+  const dx = t.clientX - T.lx, dy = t.clientY - T.ly; T.lx = t.clientX; T.ly = t.clientY;
+  if (!T.moved && Math.hypot(t.clientX - T.sx, t.clientY - T.sy) > 7) {
+    T.moved = true; clearTimeout(T.lp);
+    if (mode === 'pad' || game) { if (T.dragArmed) { send({t: 'down', b: 0}); T.drag = true; } }
+    else if (!T.long) { absNow(T.sx, T.sy); send({t: 'down', b: 0}); T.drag = true; }
+  }
+  if (!T.moved) return;
+  if (mode === 'pad' || game) {
+    // Oyun modunda ivme yok: parmak hareketi kameraya dogrusal yansir.
+    const k = game ? (monSize.w / disp.dw) * 1.5 * (+$('#selSens').value || 1)
+                   : (monSize.w / disp.dw) * 1.15 * (1 + Math.min(1.6, Math.hypot(dx, dy) / 14));
+    queueRel(dx * k, dy * k);
+  } else if (T.drag) queueAbs(normAt(t.clientX, t.clientY));
+}, {passive: false});
+
+function touchEnd(e) {
+  e.preventDefault();
+  if (e.touches.length > 0) return;
+  clearTimeout(T.lp);
+  const now = performance.now();
+  if (T.two) { if (!T.twoMoved && now - T.t0 < 450) send({t: 'click', b: 1, n: 1}); T.two = false; return; }
+  if (T.drag) { flushAbs(); send({t: 'up', b: 0}); T.drag = false; return; }
+  if (!T.moved && !T.long && now - T.t0 < 500) {
+    if (mode === 'touch' && !game) absNow(T.sx, T.sy);
+    send({t: 'click', b: 0, n: 1});
+    T.lastTap = now; T.ltx = T.sx; T.lty = T.sy;
+  }
+}
+stage.addEventListener('touchend', touchEnd, {passive: false});
+stage.addEventListener('touchcancel', touchEnd, {passive: false});
+
+// Bilgisayar tarayicisindan kullanildiginda gercek fare destegi.
+let mouseHeld = false;
+stage.addEventListener('mousedown', e => { e.preventDefault(); mouseHeld = true; absNow(e.clientX, e.clientY); send({t: 'down', b: e.button === 2 ? 1 : e.button === 1 ? 2 : 0}); });
+stage.addEventListener('mousemove', e => { if (mouseHeld) queueAbs(normAt(e.clientX, e.clientY)); });
+window.addEventListener('mouseup', e => { if (!mouseHeld) return; mouseHeld = false; flushAbs(); send({t: 'up', b: e.button === 2 ? 1 : e.button === 1 ? 2 : 0}); });
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('wheel', e => { e.preventDefault(); send({t: 'scroll', dx: 0, dy: -Math.sign(e.deltaY) * 120}); }, {passive: false});
+
+// ── arac cubugu ──
+function setMode(m) {
+  mode = m; localStorage.setItem('uk_mod', m);
+  $('#bMode').textContent = m === 'pad' ? 'Mod: Dokunmatik yüzey' : 'Mod: Doğrudan dokunma';
+}
+setMode(mode);
+$('#bMode').onclick = () => { setMode(mode === 'pad' ? 'touch' : 'pad'); toast(mode === 'pad' ? 'Parmağınla imleci sürükle, dokun = tık' : 'Dokunduğun yere tıklar'); };
+// ── oyun modu: tam ekran, yatay, ham fare ──
+let wakeLock = null;
+function setGame(on) {
+  game = on;
+  document.body.classList.toggle('game', on);
+  $('#bExit').hidden = !on;
+  kb.blur();
+  if (on) {
+    if (window.UKApp) { try { UKApp.game(true); } catch (e) {} }
+    else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen({navigationUI: 'hide'}).then(() => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => {});
+    }
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => wakeLock = l).catch(() => {});
+    if ($('#selCodec').value !== 'jpeg' && !h264ok) toast('Oyun akışı bu adreste kullanılamıyor, uyumlu mod ile devam ediliyor', 4000);
+  } else {
+    if (window.UKApp) { try { UKApp.game(false); } catch (e) {} }
+    else {
+      if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  setTimeout(layout, 50); setTimeout(layout, 400);
+}
+$('#bGame').onclick = () => setGame(true);
+$('#bExit').onclick = () => setGame(false);
+$('#bExit').addEventListener('touchstart', e => e.stopPropagation(), {passive: true});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && game && !window.UKApp) setGame(false); });
+$('#bAudio').onclick = () => setAudio(!audioOn);
+$('#bZoom').onclick = () => { zoom = zoom >= 3 ? 1 : zoom + 1; $('#bZoom').textContent = zoom + '×'; layout(); };
+$('#bCombo').onclick = () => { const c = $('#combos'); c.hidden = !c.hidden; $('#bCombo').classList.toggle('on', !c.hidden); layout(); };
+$$('[data-click]').forEach(b => b.onclick = () => send({t: 'click', b: +b.dataset.click, n: +(b.dataset.n || 1)}));
+
+// ── klavye ──
+function clearMods() { mods.clear(); $$('[data-mod]').forEach(b => b.classList.remove('on')); }
+function sendKey(k, extra) {
+  send({t: 'key', k, mods: [...new Set([...mods, ...(extra || [])])]});
+  clearMods();
+}
+$$('[data-mod]').forEach(b => b.onclick = () => {
+  const m = b.dataset.mod;
+  if (mods.has(m)) mods.delete(m); else mods.add(m);
+  b.classList.toggle('on', mods.has(m));
+});
+$$('[data-k]').forEach(b => b.onclick = () => sendKey(b.dataset.k, b.dataset.m ? b.dataset.m.split(',') : null));
+// Ekran tuslarina basinca telefon klavyesi kapanmasin.
+$$('#keys button,#combos button,#tools button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
+
+const SENT = ' ';
+let kbPrev = '', kbOpen = false;
+function kbReset() { kb.value = SENT; kbPrev = ''; try { kb.setSelectionRange(1, 1); } catch (e) {} }
+function typeText(s) {
+  if (mods.size && [...s].length === 1) sendKey(s); else send({t: 'text', s});
+}
+kb.addEventListener('input', () => {
+  let v = kb.value;
+  if (v.startsWith(SENT)) v = v.slice(1);
+  else if (v === '' && kbPrev === '') { sendKey('backspace'); kbReset(); return; }
+  let p = 0; const m = Math.min(v.length, kbPrev.length);
+  while (p < m && v[p] === kbPrev[p]) p++;
+  const del = [...kbPrev.slice(p)].length, add = v.slice(p);
+  if (del) send({t: 'bs', n: del});
+  if (add) typeText(add);
+  kbPrev = v;
+  if (!kb.value.startsWith(SENT) || v.length > 150) kbReset();
+});
+const KEYMAP = {Enter: 'enter', Escape: 'esc', Tab: 'tab', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Delete: 'delete', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn'};
+kb.addEventListener('keydown', e => {
+  const k = KEYMAP[e.key];
+  if (!k) return;
+  e.preventDefault(); sendKey(k); kbReset();
+});
+kb.addEventListener('focus', () => { kbOpen = true; $('#bKb').classList.add('on'); kbReset(); });
+kb.addEventListener('blur', () => { kbOpen = false; $('#bKb').classList.remove('on'); });
+$('#bKb').onclick = () => { if (kbOpen) kb.blur(); else kb.focus({preventScroll: true}); };
+
+// ── sekmeler ──
+$$('#tabs button').forEach(b => b.onclick = () => {
+  view = b.dataset.view;
+  $$('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.view').forEach(v => v.hidden = v.id !== 'v-' + view);
+  kb.blur(); syncStream();
+  if (view === 'screen') layout();
+  if (view === 'files' && !fsLoaded) fsGo('');
+  if (view === 'term') $('#termOut').scrollTop = 1e9;
+});
+
+// ── terminal ──
+let cwd = '';
+function termAdd(text, cls) {
+  const o = $('#termOut'), s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = text + '\n'; o.appendChild(s);
+  while (o.childNodes.length > 400) o.removeChild(o.firstChild);
+  o.scrollTop = o.scrollHeight;
+}
+$('#termForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const inp = $('#termIn'), cmd = inp.value.trim();
+  if (!cmd) return;
+  inp.value = '';
+  if (cmd === 'cls' || cmd === 'clear') { $('#termOut').textContent = ''; return; }
+  termAdd('PS ' + cwd + '> ' + cmd, 'p');
+  try {
+    const r = await api('/api/exec', {cmd});
+    cwd = r.cwd;
+    if (r.out) termAdd(r.out, r.code ? 'e' : '');
+  } catch (err) { termAdd(err.message, 'e'); }
+});
+
+// ── dosyalar ──
+let fsLoaded = false, fsCur = {path: '', parent: null};
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+async function fsGo(path) {
+  try {
+    const r = await api('/api/fs/list', {path});
+    fsLoaded = true; fsCur = r;
+    $('#fsPath').textContent = '‎' + (r.path || 'Bu bilgisayar');
+    $('#fsUp').disabled = !r.path; $('#fsNew').disabled = !r.path; $('#fsUpBtn').disabled = !r.path;
+    const list = $('#fsList'); list.textContent = '';
+    if (!r.entries.length) { const d = document.createElement('div'); d.className = 'fi mt'; d.textContent = 'Klasör boş'; list.appendChild(d); }
+    for (const it of r.entries) {
+      const row = document.createElement('div'); row.className = 'fi';
+      const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = it.dir ? '📁' : '📄';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
+      row.append(ic, nm);
+      if (it.dir) { row.onclick = () => fsGo(it.path); }
+      else {
+        const mt = document.createElement('div'); mt.className = 'mt'; mt.textContent = fmtSize(it.size);
+        const a = document.createElement('a'); a.textContent = 'İndir';
+        a.href = '/api/fs/download?path=' + encodeURIComponent(it.path); a.download = it.name;
+        row.append(mt, a);
+      }
+      if (r.path) {
+        const del = document.createElement('button'); del.textContent = 'Sil';
+        del.onclick = async ev => {
+          ev.stopPropagation();
+          if (!confirm('"' + it.name + '" Geri Dönüşüm Kutusu\'na taşınsın mı?')) return;
+          try { await api('/api/fs/delete', {path: it.path}); fsGo(fsCur.path); } catch (err) { toast(err.message); }
+        };
+        row.append(del);
+      }
+      list.appendChild(row);
+    }
+    list.scrollTop = 0;
+  } catch (err) { toast(err.message); }
+}
+$('#fsUp').onclick = () => fsGo(fsCur.parent && fsCur.parent !== fsCur.path ? fsCur.parent : '');
+$('#fsNew').onclick = async () => {
+  const name = prompt('Yeni klasör adı');
+  if (!name) return;
+  try { await api('/api/fs/mkdir', {path: fsCur.path.replace(/[\\/]$/, '') + '\\' + name}); fsGo(fsCur.path); } catch (err) { toast(err.message); }
+};
+$('#fsUpBtn').onclick = () => $('#fsFile').click();
+$('#fsFile').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  if (!files.length) return;
+  const fd = new FormData();
+  fd.append('path', fsCur.path);
+  files.forEach(f => fd.append('files', f, f.name));
+  toast('Yükleniyor…', 600000);
+  try {
+    const r = await fetch('/api/fs/upload', {method: 'POST', body: fd});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Yükleme başarısız');
+    toast(files.length + ' dosya yüklendi'); fsGo(fsCur.path);
+  } catch (err) { toast(err.message); }
+  e.target.value = '';
+});
+
+// ── diger ──
+function fillMons(list, sel) {
+  const s = $('#selMon');
+  if (s.options.length !== list.length) {
+    s.textContent = '';
+    list.forEach((m, i) => { const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ekran — ' + m.w + '×' + m.h; s.appendChild(o); });
+  }
+  if (sel !== undefined) s.value = sel;
+}
+async function loadInfo() {
+  try {
+    const i = await api('/api/info');
+    cwd = i.cwd;
+    $('#info').textContent = i.host + ' · kullanıcı: ' + i.user + ' · sürüm ' + i.version;
+    fillMons(i.mons);
+  } catch (e) {}
+}
+$('#selMon').onchange = e => { haveFrame = false; send({t: 'cfg', mon: +e.target.value}); };
+$('#selQ').value = localStorage.getItem('uk_q') || '60,1600';
+if (!$('#selQ').value) $('#selQ').value = '60,1600';
+$('#selQ').onchange = e => { localStorage.setItem('uk_q', e.target.value); sendCfg(); };
+for (const [id, key, def] of [['selCodec', 'uk_codec', 'auto'], ['selFps', 'uk_fps', '120'], ['selRes', 'uk_res', '1080'], ['selKbps', 'uk_kbps', '25000'], ['selSens', 'uk_sens', '1']]) {
+  const el = $('#' + id);
+  el.value = localStorage.getItem(key) || def;
+  if (!el.value) el.value = def;
+  el.onchange = () => { localStorage.setItem(key, el.value); haveFrame = id === 'selSens' ? haveFrame : false; sendCfg(); };
+}
+$('#clipGet').onclick = async () => { try { $('#clip').value = (await api('/api/clipboard')).text; toast('Pano alındı'); } catch (e) { toast(e.message); } };
+$('#clipSet').onclick = async () => { try { await api('/api/clipboard', {text: $('#clip').value}); toast('Pano gönderildi'); } catch (e) { toast(e.message); } };
+const POWER = {lock: 'Bilgisayar kilitlensin mi? (Kilit ekranı uzaktan görüntülenemez.)', sleep: 'Bilgisayar uyutulsun mu? Uyanana kadar bağlantı kesilir.', restart: 'Bilgisayar yeniden başlatılsın mı?', shutdown: 'Bilgisayar KAPATILSIN mı? Uzaktan tekrar açamazsınız.', logoff: 'Windows oturumu kapatılsın mı? Bağlantı kesilir.', cancel: null};
+$$('[data-power]').forEach(b => b.onclick = async () => {
+  const a = b.dataset.power;
+  if (POWER[a] && !confirm(POWER[a])) return;
+  try { await api('/api/power', {action: a}); toast('Tamam'); } catch (e) { toast(e.message); }
+});
+$('#bLogout').onclick = async () => { try { await api('/api/logout', {all: false}); } catch (e) {} location.reload(); };
+$('#bLogoutAll').onclick = async () => { if (!confirm('Tüm cihazlardaki oturumlar kapatılsın mı?')) return; try { await api('/api/logout', {all: true}); } catch (e) {} location.reload(); };
+
+// Android uygulamasinin icinde calisirken ek secenekler.
+if (window.UKApp) {
+  $('#bServer').hidden = false;
+  $('#bServer').onclick = () => UKApp.changeServer();
+  try { $('#appInfo').textContent = 'Android uygulaması sürüm ' + UKApp.version(); } catch (e) {}
+}
+
+// ── baslangic ──
+(async () => {
+  try {
+    const j = await (await fetch('/api/session')).json();
+    if (j.ok) return startApp();
+  } catch (e) {}
+  showLogin();
+})();
+</script>
+</body>
+</html>
