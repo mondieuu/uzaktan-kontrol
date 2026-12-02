@@ -912,7 +912,7 @@ fn setup(data: &Path) -> Result<(), String> {
 
 fn usage() {
     println!(
-        "Uzaktan Kontrol {}\n\nKullanim: uzaktan-kontrol.exe [secenekler]\n\n  --setup        Parolayi belirle / degistir\n  --tunnel       Cloudflare tuneli ac (internetten erisim, HTTPS)\n  --tailscale    Yalnizca Tailscale adresinde dinle (onerilen)\n  --lan          Tum ag arayuzlerinde dinle (yerel ag)\n  --port <no>    Port (varsayilan 8765)\n  --data <yol>   Ayar klasoru (varsayilan: exe yanindaki 'veri')\n  --no-update    Acilista guncelleme denetimi yapma\n",
+        "Uzaktan Kontrol {}\n\nKullanim: uzaktan-kontrol.exe [secenekler]\n\n  --setup        Parolayi belirle / degistir\n  --tunnel       Cloudflare tuneli ac (internetten erisim, HTTPS)\n  (secenek yok)  Tailscale varsa onun uzerinden uzaktan erisime acilir (varsayilan)\n  --tailscale    Tailscale'i zorunlu tut (baglanana kadar bekle)\n  --local        Yalnizca bu bilgisayardan erisim (uzaktan erisim kapali)\n  --lan          Tum ag arayuzlerinde dinle (yerel ag)\n  --port <no>    Port (varsayilan 8765)\n  --data <yol>   Ayar klasoru (varsayilan: exe yanindaki 'veri')\n  --no-update    Acilista guncelleme denetimi yapma\n",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -921,6 +921,7 @@ fn main() {
     let mut port: u16 = 8765;
     let mut lan = false;
     let mut tailscale = false;
+    let mut local_only = false;
     let mut tunnel = false;
     let mut do_setup = false;
     let mut no_update = false;
@@ -931,6 +932,7 @@ fn main() {
             "--setup" => do_setup = true,
             "--lan" => lan = true,
             "--tailscale" => tailscale = true,
+            "--local" => local_only = true,
             "--tunnel" => tunnel = true,
             "--no-update" => no_update = true,
             "--port" => port = args.next().and_then(|v| v.parse().ok()).unwrap_or(port),
@@ -1042,9 +1044,12 @@ fn main() {
 
     rt.block_on(async move {
         let mut ts: Option<(std::net::Ipv4Addr, Option<String>)> = None;
-        if tailscale {
+        // Hicbir mod secilmediyse (exe'ye cift tiklandiysa) Tailscale'i kendin bul:
+        // programin amaci uzaktan erisim, yalnizca bu bilgisayardan degil.
+        let auto = !tailscale && !lan && !tunnel && !local_only;
+        if tailscale || auto {
             // Bilgisayar acilisinda Tailscale'in baglanmasi biraz surebilir.
-            for i in 0..30 {
+            for i in 0..(if tailscale { 30 } else { 8 }) {
                 ts = tokio::task::spawn_blocking(tailscale_info).await.ok().flatten();
                 if ts.is_some() {
                     break;
@@ -1054,9 +1059,14 @@ fn main() {
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
-            if ts.is_none() {
+            if ts.is_none() && tailscale {
                 eprintln!("Tailscale adresi alinamadi. Tailscale kurulu ve giris yapilmis mi?");
                 std::process::exit(1);
+            }
+            if ts.is_none() {
+                println!(
+                    "\n!! UYARI: Tailscale bulunamadi ya da baglanmamis.\n   Program su an YALNIZCA BU BILGISAYARDAN acilabilir; telefondan erisilemez.\n   Tailscale'i acip giris yaptiktan sonra programi yeniden baslatin.\n"
+                );
             }
         }
         let ip = match &ts {
@@ -1128,6 +1138,14 @@ fn main() {
         println!("  Kapatmak icin    : Ctrl+C\n");
         let _ = std::io::stdout().flush();
 
+        if ts.is_some() {
+            if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await {
+                let local_router = router.clone();
+                tokio::spawn(async move {
+                    let _ = axum::serve(l, local_router).tcp_nodelay(true).await;
+                });
+            }
+        }
         if tunnel {
             tokio::spawn(run_tunnel(port));
         }
